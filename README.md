@@ -1,7 +1,8 @@
 # Same But Different
 
-A desktop app for comparing folders and files. Point it at two directories, see exactly
-what changed, and copy the differences across — line by line or whole files at a time.
+A desktop app for comparing folders, files, and pasted text. Point it at two
+directories, see exactly what changed, and copy the differences across — line by line or
+whole files at a time.
 
 Free, open source, and runs on macOS, Windows, and Linux.
 
@@ -45,6 +46,8 @@ You get a merged tree where every row is colour-coded:
 Folders roll up their contents, so a collapsed directory showing orange means something
 inside it changed. Click any differing file to open it side by side.
 
+Tick **differences only** in the toolbar to hide the identical rows.
+
 ### Compare two files
 
 Pick **Files** instead to jump straight into a diff of two specific files — handy when
@@ -55,13 +58,32 @@ they have different names or live in unrelated places.
 The file view gives you:
 
 - **Syntax highlighting**, picked automatically from the file extension
-- **Copy chevrons** (← →) in the centre gutter to move a single change to the other side
+- **Copy chevrons** (← →) next to each change, to move it to the other side
 - **Direct editing** on either side — it's a real editor, not a static view
 - **A minimap** on the right showing every difference in the file; click a tick to jump
 - **Up/down arrows** to step through changes one at a time
+- **Copy all →** / **← Copy all** to take one whole side
 
-Nothing is written to disk until you press **Save**. Close with unsaved edits and it
-asks first.
+Nothing is written to disk until you press **Save**. Each side saves separately, and a
+dot marks the side with unsaved edits. Close with unsaved changes and it asks first.
+
+#### Copying a change
+
+A plain click on a chevron replaces the other side's version of that change. Hold a
+modifier to do something else instead:
+
+| Modifier | What it does |
+| --- | --- |
+| *(none)* | Replace the other side with this change |
+| ⌘ | Append after the other side's version, keeping both |
+| ⌥ | Prepend before the other side's version, keeping both |
+| ⌥⌘ | Delete the change |
+
+### Compare pasted text
+
+Pick **Text** to get the same side-by-side editor with two empty panes. Paste into
+either side and the diff updates as you type — useful for comparing log output, JSON
+blobs, or anything not yet saved to a file. Nothing here touches disk.
 
 ### Files that aren't text
 

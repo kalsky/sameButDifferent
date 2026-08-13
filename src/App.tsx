@@ -108,6 +108,11 @@ function App() {
     setView("file");
   }
 
+  function compareText() {
+    setFile({ pathA: "", pathB: "", title: "Text compare", returnTo: "home" });
+    setView("file");
+  }
+
   function pickRecent(r: Recent) {
     if (r.mode === "folders") compareFolders(r.a, r.b);
     else compareFiles(r.a, r.b);
@@ -174,6 +179,7 @@ function App() {
         <HomeView
           onCompareFolders={compareFolders}
           onCompareFiles={compareFiles}
+          onCompareText={compareText}
           recents={recents}
           onPick={pickRecent}
           onRemoveRecent={(r) => setRecents(removeRecent(r))}

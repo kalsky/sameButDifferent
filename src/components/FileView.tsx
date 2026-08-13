@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { MergeView } from "@codemirror/merge";
 import { EditorView, basicSetup } from "codemirror";
-import { gutter, GutterMarker } from "@codemirror/view";
-import { StateField, StateEffect, RangeSetBuilder } from "@codemirror/state";
 import { LanguageDescription } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import type { Extension } from "@codemirror/state";
@@ -23,50 +21,41 @@ interface ChunkPos {
   toB: number;
 }
 
-// State field (on editor B) holding the current chunks, fed from MergeView.chunks.
-// The copy gutter reads it; updating it re-renders the gutter markers in place.
-const setChunks = StateEffect.define<ChunkPos[]>();
-const chunksField = StateField.define<ChunkPos[]>({
-  create: () => [],
-  update(val, tr) {
-    for (const e of tr.effects) if (e.is(setChunks)) return e.value;
-    return val;
-  },
-});
+// A chunk's copy button, measured against the pane it belongs to. Each side gets its
+// own entry so the two buttons track their own pane's line, like Beyond Compare.
+interface CopyBtn {
+  chunk: ChunkPos;
+  side: "A" | "B";
+  top: number;
+  left: number;
+}
 
-// Gutter marker with two buttons (→ copy left→right, ← copy right→left) at a change.
-class CopyMarker extends GutterMarker {
-  constructor(
-    readonly chunk: ChunkPos,
-    readonly onCopy: (c: ChunkPos, dir: "AtoB" | "BtoA") => void,
-  ) {
-    super();
+// Flip to true (or set localStorage sbd.debugBtns) to trace why a chunk got no button.
+const DEBUG_BTNS = typeof localStorage !== "undefined" && !!localStorage.getItem("sbd.debugBtns");
+
+export type CopyMode = "replace" | "append" | "prepend" | "delete";
+
+// What a copy actually writes into the destination range. Append/prepend keep the
+// destination text and add the source text after/before it; delete drops the range.
+export function editFor(mode: CopyMode, text: string, from: number, to: number) {
+  switch (mode) {
+    case "append":
+      return { from: to, to, insert: text };
+    case "prepend":
+      return { from, to: from, insert: text };
+    case "delete":
+      return { from, to, insert: "" };
+    default:
+      return { from, to, insert: text };
   }
-  eq(other: CopyMarker) {
-    const a = this.chunk;
-    const b = other.chunk;
-    return a.fromA === b.fromA && a.toA === b.toA && a.fromB === b.fromB && a.toB === b.toB;
-  }
-  toDOM() {
-    const wrap = document.createElement("div");
-    wrap.className = "cm-copybtns";
-    const right = document.createElement("button");
-    right.textContent = "→";
-    right.title = "copy left → right";
-    right.onclick = (e) => {
-      e.stopPropagation();
-      this.onCopy(this.chunk, "AtoB");
-    };
-    const left = document.createElement("button");
-    left.textContent = "←";
-    left.title = "copy right → left";
-    left.onclick = (e) => {
-      e.stopPropagation();
-      this.onCopy(this.chunk, "BtoA");
-    };
-    wrap.append(right, left);
-    return wrap;
-  }
+}
+
+// Araxis-style modifiers. Order matters: check the two-key combo first.
+export function modeFromEvent(e: { metaKey: boolean; altKey: boolean }): CopyMode {
+  if (e.altKey && e.metaKey) return "delete";
+  if (e.metaKey) return "append";
+  if (e.altKey) return "prepend";
+  return "replace";
 }
 
 // Pick + lazily load a syntax-highlighting extension from the file's name. [] if unknown.
@@ -97,12 +86,30 @@ export function FileView({ pathA, pathB, title, theme, mergeOpts, onBack, onDirt
   const [dirtyB, setDirtyB] = useState(false);
   const [status, setStatus] = useState("");
   const [marks, setMarks] = useState<number[]>([]); // diff positions as 0..1 ratios (minimap)
+  const [btns, setBtns] = useState<CopyBtn[]>([]);
   const host = useRef<HTMLDivElement>(null);
   const merge = useRef<MergeView | null>(null);
-  const offsets = useRef<number[]>([]); // chunk start offsets (side B) for next/prev
+  const offsets = useRef<ChunkPos[]>([]); // chunks, in order, for next/prev navigation
+  const lastChunks = useRef<ChunkPos[]>([]); // last measured chunks, for re-measuring on resize
   const cursor = useRef(-1);
 
-  useEffect(() => onDirtyChange(dirtyA || dirtyB), [dirtyA, dirtyB, onDirtyChange]);
+  // Scratch text (no paths) is never "unsaved" — there is nothing to save it to.
+  useEffect(
+    () => onDirtyChange((!!pathA && dirtyA) || (!!pathB && dirtyB)),
+    [dirtyA, dirtyB, pathA, pathB, onDirtyChange],
+  );
+
+  // The merge view is built while its container is still display:none (kind flips to
+  // "Text" in the same tick), so the first measure reads zero geometry and finds no
+  // coordinates. Re-measure whenever the host actually gets a size — that covers the
+  // initial reveal as well as later window resizes.
+  useEffect(() => {
+    const el = host.current?.parentElement;
+    if (!el) return;
+    const ro = new ResizeObserver(() => placeButtons(lastChunks.current));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   function refresh() {
     const mv = merge.current;
@@ -115,17 +122,99 @@ export function FileView({ pathA, pathB, title, theme, mergeOpts, onBack, onDirt
     }));
     const same = mv.a.state.doc.toString() === mv.b.state.doc.toString();
     const len = Math.max(1, mv.b.state.doc.length);
-    offsets.current = chunks.map((c) => c.fromB);
+    // Keep the whole chunk, not just the B offset: a deletion is zero-width in B, where
+    // that offset resolves past the spacer, so next/prev has to scroll by the side that
+    // actually holds the text (same rule as placeButtons).
+    offsets.current = chunks;
     setMarks(chunks.map((c) => c.fromB / len));
     setStatus(same ? "✓ No differences" : `${chunks.length} difference block(s)`);
     if (mergeOpts.showCopy) {
-      // feed chunks to the gutter (deferred so we never dispatch mid-update)
-      queueMicrotask(() => merge.current?.b.dispatch({ effects: setChunks.of(chunks) }));
+      // Measure after CodeMirror has laid out (incl. the spacer widgets it inserts
+      // opposite a deletion), otherwise coordsAtPos reads stale geometry.
+      lastChunks.current = chunks;
+      requestAnimationFrame(() => placeButtons(chunks));
     }
   }
 
-  function scrollTo(pos: number) {
-    merge.current?.b.dispatch({ effects: EditorView.scrollIntoView(pos, { y: "center" }) });
+  // One button per side, each measured against its OWN pane so it lands on that pane's
+  // line — a gutter can't do this because a pure deletion has no line on the far side,
+  // only a spacer. Where a side has no line, fall back to the other side's y (the panes
+  // are kept in alignment by those spacers, so the rows correspond).
+  function placeButtons(chunks: ChunkPos[]) {
+    const mv = merge.current;
+    if (!mv) return;
+    // Measure against .mergehost — the overlay's positioning parent, so these
+    // coordinates are directly usable as the buttons' top/left.
+    const hostBox = host.current?.parentElement?.getBoundingClientRect();
+    if (!hostBox || hostBox.height === 0) return; // still hidden — the ResizeObserver retries
+    const boxA = mv.a.scrollDOM.getBoundingClientRect();
+    const boxB = mv.b.scrollDOM.getBoundingClientRect();
+    const scrollTop =
+      host.current?.querySelector<HTMLElement>(".cm-mergeView")?.scrollTop ?? 0;
+    const next: CopyBtn[] = [];
+
+    // lineBlockAt reads the layout model, so it answers for lines CodeMirror has not
+    // rendered — unlike coordsAtPos, which returns null outside the rendered viewport
+    // and silently dropped every chunk in a long file.
+    //
+    // Note the scroll container is .cm-mergeView, NOT view.scrollDOM (.cm-scroller):
+    // the merge view lets each pane expand to full document height and scrolls the
+    // wrapper, so scrollDOM.scrollTop is permanently 0 and useless here.
+    const yOf = (view: EditorView, pos: number) => {
+      const p = Math.max(0, Math.min(pos, view.state.doc.length));
+      try {
+        return view.lineBlockAt(p).top;
+      } catch {
+        return undefined; // layout not ready yet
+      }
+    };
+
+    for (const c of chunks) {
+      const yA = yOf(mv.a, c.fromA);
+      const yB = yOf(mv.b, c.fromB);
+
+      // Both buttons belong on ONE row: the chunk's row. Prefer the side that actually
+      // has text — on the other side that offset resolves past the spacer to the next
+      // real line, which is a row too low. (Deletion: A has the text. Insertion: B does.)
+      const hasA = c.toA > c.fromA;
+      const top = (hasA ? yA ?? yB : yB ?? yA);
+      if (top === undefined) {
+        if (DEBUG_BTNS) console.log("[btn no-coords]", { fromA: c.fromA, fromB: c.fromB, yA, yB });
+        continue; // chunk is off-screen
+      }
+
+      // lineBlockAt is document-relative; the overlay is pinned to the host, so convert
+      // to viewport space via the real scroller's offset. Buttons outside the visible
+      // band are dropped (the scroll listener re-places them when they come back).
+      const y = top - scrollTop;
+      if (y < -20 || y > hostBox.height + 20) {
+        if (DEBUG_BTNS) console.log("[btn culled]", { y, hostH: hostBox.height, top, scrollTop });
+        continue;
+      }
+      // Anchor to the gutter column's edges: → just inside its left edge, ← just inside
+      // its right edge (each is nudged by its own transform in CSS).
+      next.push({ chunk: c, side: "A", top: y, left: boxA.right - hostBox.left });
+      next.push({ chunk: c, side: "B", top: y, left: boxB.left - hostBox.left });
+    }
+    if (DEBUG_BTNS) {
+      console.log("[btns]", { chunks: chunks.length, placed: next.length, hostBox });
+    }
+    setBtns(next);
+  }
+
+  // Scroll a chunk's START to near the top of the viewport. "center" put the start
+  // mid-screen, so a long change ran off the bottom and its copy buttons — anchored to
+  // the first line — could end up out of view. yMargin leaves a little breathing room
+  // above so the block doesn't sit flush against the top edge.
+  function scrollTo(c: ChunkPos) {
+    const mv = merge.current;
+    if (!mv) return;
+    // Drive the side holding the text; the panes scroll in lockstep, so the other
+    // follows and the deleted/inserted block lands at the top either way.
+    const hasA = c.toA > c.fromA;
+    const view = hasA ? mv.a : mv.b;
+    const pos = Math.min(hasA ? c.fromA : c.fromB, view.state.doc.length);
+    view.dispatch({ effects: EditorView.scrollIntoView(pos, { y: "start", yMargin: 40 }) });
   }
 
   function jump(i: number) {
@@ -142,31 +231,39 @@ export function FileView({ pathA, pathB, title, theme, mergeOpts, onBack, onDirt
   }
 
   // Copy one change block between buffers (in memory). MergeView re-diffs automatically.
-  function copyChunk(c: ChunkPos, dir: "AtoB" | "BtoA") {
+  // Modifiers mirror Araxis: plain = replace, ⌘ = append, ⌥ = prepend, ⌥⌘ = delete.
+  function copyChunk(c: ChunkPos, dir: "AtoB" | "BtoA", mode: CopyMode = "replace") {
     const mv = merge.current;
     if (!mv) return;
-    if (dir === "AtoB") {
-      const text = mv.a.state.doc.sliceString(c.fromA, c.toA);
-      mv.b.dispatch({ changes: { from: c.fromB, to: c.toB, insert: text } });
-    } else {
-      const text = mv.b.state.doc.sliceString(c.fromB, c.toB);
-      mv.a.dispatch({ changes: { from: c.fromA, to: c.toA, insert: text } });
-    }
+    const [src, dst] = dir === "AtoB" ? [mv.a, mv.b] : [mv.b, mv.a];
+    const [fromSrc, toSrc] = dir === "AtoB" ? [c.fromA, c.toA] : [c.fromB, c.toB];
+    const [fromDst, toDst] = dir === "AtoB" ? [c.fromB, c.toB] : [c.fromA, c.toA];
+    const text = src.state.doc.sliceString(fromSrc, toSrc);
+    const edit = editFor(mode, text, fromDst, toDst);
+    dst.dispatch({ changes: edit });
   }
 
   useEffect(() => {
     let live = true;
+    let onScroll: (() => void) | null = null;
+    let scroller: HTMLElement | null = null;
     setKind(null);
     setDirtyA(false);
     setDirtyB(false);
     setStatus("");
     setMarks([]);
+    setBtns([]);
     offsets.current = [];
     cursor.current = -1;
     merge.current?.destroy();
     merge.current = null;
 
-    openFile(pathA, pathB).then(async (fd) => {
+    // ponytail: empty paths = scratch text compare; same editor, just no file to read or save.
+    const load = pathA || pathB
+      ? openFile(pathA, pathB)
+      : Promise.resolve({ kind: "Text", a: "", b: "" } as FileDiff);
+
+    load.then(async (fd) => {
       if (!live) return;
       setKind(fd.kind);
       if (fd.kind === "Text" && host.current) {
@@ -180,32 +277,30 @@ export function FileView({ pathA, pathB, title, theme, mergeOpts, onBack, onDirt
               refresh();
             }
           });
-        // Bidirectional copy gutter on editor B (sits at the center divider).
-        const copyGutter = gutter({
-          class: "cm-copygutter",
-          markers: (view) => {
-            const chunks = view.state.field(chunksField, false) || [];
-            const builder = new RangeSetBuilder<GutterMarker>();
-            for (const c of chunks) {
-              const line = view.state.doc.lineAt(Math.min(c.fromB, view.state.doc.length));
-              builder.add(line.from, line.from, new CopyMarker(c, copyChunk));
-            }
-            return builder.finish();
-          },
-        });
-        const bExtra = mergeOpts.showCopy ? [copyGutter, chunksField] : [];
         merge.current = new MergeView({
           a: { doc: fd.a, extensions: [basicSetup, th, lang, mark("A")] },
-          b: { doc: fd.b, extensions: [...bExtra, basicSetup, th, lang, mark("B")] },
+          b: { doc: fd.b, extensions: [basicSetup, th, lang, mark("B")] },
           parent: host.current,
           highlightChanges: mergeOpts.highlightChanges,
         });
+        // Buttons are positioned in viewport coordinates, so re-measure as it scrolls.
+        // BOTH panes need the listener: the two scroll in lockstep, but the event only
+        // fires on the pane the wheel is actually over, and CodeMirror only renders the
+        // lines near the viewport — so a missed event leaves buttons at stale offsets.
+        if (mergeOpts.showCopy) {
+          // .cm-mergeView is the element that actually scrolls (see yOf); the per-pane
+          // scrollDOMs never move, so listening on them would never fire.
+          scroller = host.current.querySelector<HTMLElement>(".cm-mergeView");
+          onScroll = () => placeButtons(lastChunks.current);
+          scroller?.addEventListener("scroll", onScroll, { passive: true });
+        }
         refresh();
       }
     });
 
     return () => {
       live = false;
+      if (onScroll) scroller?.removeEventListener("scroll", onScroll);
       merge.current?.destroy();
       merge.current = null;
     };
@@ -252,16 +347,20 @@ export function FileView({ pathA, pathB, title, theme, mergeOpts, onBack, onDirt
       {kind === "Text" && (
         <div className="sideheaders">
           <div className="sidehead">
-            <button className={dirtyA ? "save dirty" : "save"} disabled={!dirtyA} onClick={() => save("A")}>
-              <Save size={14} /> {dirtyA ? "● " : ""}Save left
-            </button>
+            {pathA && (
+              <button className={dirtyA ? "save dirty" : "save"} disabled={!dirtyA} onClick={() => save("A")}>
+                <Save size={14} /> {dirtyA ? "● " : ""}Save left
+              </button>
+            )}
             <button title="copy left → right" onClick={() => copyAll("AtoB")}>Copy all →</button>
           </div>
           <div className="sidehead">
             <button title="copy right → left" onClick={() => copyAll("BtoA")}>← Copy all</button>
-            <button className={dirtyB ? "save dirty" : "save"} disabled={!dirtyB} onClick={() => save("B")}>
-              <Save size={14} /> {dirtyB ? "● " : ""}Save right
-            </button>
+            {pathB && (
+              <button className={dirtyB ? "save dirty" : "save"} disabled={!dirtyB} onClick={() => save("B")}>
+                <Save size={14} /> {dirtyB ? "● " : ""}Save right
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -269,7 +368,32 @@ export function FileView({ pathA, pathB, title, theme, mergeOpts, onBack, onDirt
       {kind === null && <p className="hint">Loading…</p>}
 
       <div className="mergewrap" style={{ display: kind === "Text" ? "flex" : "none" }}>
-        <div ref={host} className="merge" />
+        <div className="mergehost">
+          <div ref={host} className="merge" />
+          {mergeOpts.showCopy && (
+            <div className="copylayer">
+              {btns.map((b, i) => (
+                <div
+                  key={i}
+                  className={"cm-copybtns side-" + b.side.toLowerCase()}
+                  style={{ top: b.top, left: b.left }}
+                >
+                  <button
+                    title={
+                      (b.side === "A" ? "Copy left → right" : "Copy right → left") +
+                      " (replace).\nHold ⌘ to append, ⌥ to prepend, ⌥⌘ to delete the change."
+                    }
+                    onClick={(e) =>
+                      copyChunk(b.chunk, b.side === "A" ? "AtoB" : "BtoA", modeFromEvent(e))
+                    }
+                  >
+                    {b.side === "A" ? "→" : "←"}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
         <div className="minimap" title="differences overview">
           {marks.map((r, i) => (
             <button

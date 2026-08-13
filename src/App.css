@@ -137,22 +137,73 @@ button:disabled { opacity: 0.45; cursor: default; }
 
 /* Editor + diff minimap side by side, filling the file view. */
 .mergewrap { flex: 1; min-height: 0; }
+.mergehost { flex: 1; min-width: 0; position: relative; display: flex; }
 .merge { flex: 1; min-width: 0; overflow: hidden; }
 .merge .cm-mergeView { height: 100%; width: 100%; }
+/* A dedicated column between the panes for the copy buttons, like Beyond Compare /
+   Araxis — without it the buttons sit in the seam and overlap the code. */
+.merge .cm-mergeViewEditors { gap: 42px; }
 
 .diffnav { display: flex; gap: 4px; }
 .diffnav button { padding: 4px 8px; display: flex; align-items: center; }
+
+/* Two levels of highlight, like Araxis: the changed LINE gets a faint wash so the block
+   is scannable, the changed CHARACTERS get a strong tint so the actual edit stands out.
+   Keeping these far apart in contrast is the whole point — at similar alpha the line
+   reads as uniformly changed and the char-level diff is invisible. */
+.cm-changedLine,
+.cm-deletedChunk {
+  background: rgba(210, 153, 34, 0.07) !important;
+}
 
 /* Replace CodeMirror-merge's underline on changed text with a flat tint (less noisy,
    especially on whitespace). */
 .cm-changedText,
 .cm-deletedChunk .cm-deletedText {
-  background: rgba(210, 153, 34, 0.22) !important;
+  background: rgba(210, 153, 34, 0.4) !important;
+  border-radius: 2px;
 }
 
-/* Custom bidirectional copy gutter on editor B (at the center divider). */
-.cm-copygutter { background: #0d1117; }
-.cm-copybtns { display: flex; gap: 1px; align-items: center; height: 100%; }
+/* The gap opposite an inserted/deleted block. CodeMirror already sizes and positions
+   this for alignment; hatching it (like Beyond Compare) shows WHERE the text lands
+   instead of leaving an ambiguous blank.
+
+   CodeMirror also emits a tiny (1-3px) trailing spacer to reconcile a final-newline
+   difference. Borders on those exceed their own height and paint a solid bar across
+   the bottom of a pane — the artifact this replaces. Inset box-shadows can only paint
+   inside the element, so a 2px spacer stays 2px. */
+.cm-mergeSpacer {
+  background-image: repeating-linear-gradient(
+    135deg, transparent, transparent 4px,
+    rgba(139, 148, 158, 0.16) 4px, rgba(139, 148, 158, 0.16) 8px
+  );
+  /* Inset outlines instead of borders: they paint inside the element's own height, so
+     a 2px spacer can never render them as a solid bar taller than itself. */
+  box-shadow:
+    inset 0 1px 0 rgba(139, 148, 158, 0.25),
+    inset 0 -1px 0 rgba(139, 148, 158, 0.25);
+}
+
+/* Copy buttons float over the merge view, positioned by measured chunk geometry —
+   a gutter can't be used because a deletion has no line to anchor to on that side. */
+/* Pinned to the host; button tops are converted to viewport space at measure time and
+   re-placed on scroll. overflow is visible so the left button (shifted out via
+   translateX) is not clipped — off-screen ones are dropped during measurement. */
+.copylayer { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.cm-copybtns {
+  position: absolute; display: flex; gap: 1px; align-items: center; pointer-events: auto;
+}
+/* Both buttons live in the gutter column between the panes: → on its left half (pushing
+   right), ← on its right half (pushing left). Neither overlaps code. */
+.cm-copybtns.side-a { transform: translateX(1px); }
+.cm-copybtns.side-b { transform: translateX(-100%); margin-left: -1px; }
+/* Faint backing strip so the column reads as a divider, not empty space. */
+.copylayer::before {
+  content: ""; position: absolute; top: 0; bottom: 0; left: 50%;
+  width: 42px; transform: translateX(-50%);
+  background: var(--panel); border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+}
 .cm-copybtns button {
   font-size: 11px; line-height: 1; padding: 1px 3px;
   background: #21262d; color: #58a6ff; border: 1px solid var(--border);

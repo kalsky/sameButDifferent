@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Settings, Folder, File, X, Info } from "lucide-react";
+import { Settings, Folder, File, X, Info, Type } from "lucide-react";
 import type { Recent } from "../storage";
 
 interface Props {
   onCompareFolders: (a: string, b: string) => void;
   onCompareFiles: (a: string, b: string) => void;
+  onCompareText: () => void;
   recents: Recent[];
   onPick: (r: Recent) => void;
   onRemoveRecent: (r: Recent) => void;
@@ -14,7 +15,7 @@ interface Props {
   onOpenAbout: () => void;
 }
 
-type Mode = "folders" | "files";
+type Mode = "folders" | "files" | "text";
 
 const basename = (p: string) => p.replace(/\/$/, "").split("/").pop() || p;
 
@@ -22,6 +23,7 @@ const basename = (p: string) => p.replace(/\/$/, "").split("/").pop() || p;
 export function HomeView({
   onCompareFolders,
   onCompareFiles,
+  onCompareText,
   recents,
   onPick,
   onRemoveRecent,
@@ -38,8 +40,9 @@ export function HomeView({
     if (typeof sel === "string") set(sel);
   }
 
-  const ready = a && b;
-  const go = () => (mode === "folders" ? onCompareFolders(a, b) : onCompareFiles(a, b));
+  const ready = mode === "text" || (a && b);
+  const go = () =>
+    mode === "text" ? onCompareText() : mode === "folders" ? onCompareFolders(a, b) : onCompareFiles(a, b);
 
   return (
     <div className="home">
@@ -53,8 +56,14 @@ export function HomeView({
         <button className={mode === "files" ? "on" : ""} onClick={() => setMode("files")}>
           <File size={15} /> Compare Files
         </button>
+        <button className={mode === "text" ? "on" : ""} onClick={() => setMode("text")}>
+          <Type size={15} /> Compare Text
+        </button>
       </div>
 
+      {mode === "text" ? (
+        <p className="hint">Paste or type text into either side.</p>
+      ) : (
       <div className="pickrow">
         <button className="pickbtn big" onClick={() => pick(setA)}>
           {a || `Left ${mode === "folders" ? "folder" : "file"}…`}
@@ -64,6 +73,7 @@ export function HomeView({
           {b || `Right ${mode === "folders" ? "folder" : "file"}…`}
         </button>
       </div>
+      )}
 
       <button className="compare big" disabled={!ready} onClick={go}>
         Compare →
