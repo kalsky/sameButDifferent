@@ -65,13 +65,33 @@ export function HomeView({
         <p className="hint">Paste or type text into either side.</p>
       ) : (
       <div className="pickrow">
-        <button className="pickbtn big" onClick={() => pick(setA)}>
-          {a || `Left ${mode === "folders" ? "folder" : "file"}…`}
-        </button>
+        <div className="pickfield">
+          <input
+            className="pathinput"
+            value={a}
+            spellCheck={false}
+            placeholder={`Left ${mode === "folders" ? "folder" : "file"}…`}
+            onChange={(e) => setA(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && ready && go()}
+          />
+          <button className="browsebtn" title="Browse…" onClick={() => pick(setA)}>
+            {mode === "folders" ? <Folder size={15} /> : <File size={15} />}
+          </button>
+        </div>
         <span className="vs">vs</span>
-        <button className="pickbtn big" onClick={() => pick(setB)}>
-          {b || `Right ${mode === "folders" ? "folder" : "file"}…`}
-        </button>
+        <div className="pickfield">
+          <input
+            className="pathinput"
+            value={b}
+            spellCheck={false}
+            placeholder={`Right ${mode === "folders" ? "folder" : "file"}…`}
+            onChange={(e) => setB(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && ready && go()}
+          />
+          <button className="browsebtn" title="Browse…" onClick={() => pick(setB)}>
+            {mode === "folders" ? <Folder size={15} /> : <File size={15} />}
+          </button>
+        </div>
       </div>
       )}
 

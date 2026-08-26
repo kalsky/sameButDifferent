@@ -76,8 +76,13 @@ button:disabled { opacity: 0.45; cursor: default; }
 .modeswitch { display: flex; gap: 8px; }
 .modeswitch button.on { background: var(--accent); border-color: var(--accent); }
 .pickrow { display: flex; align-items: center; gap: 14px; }
-.pickbtn { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
-.pickbtn.big { min-width: 260px; padding: 14px; }
+.pickfield { display: flex; align-items: stretch; gap: 6px; }
+.pathinput {
+  width: 320px; max-width: 38vw; padding: 12px; font-size: 14px;
+  background: var(--panel); color: inherit; border: 1px solid var(--border); border-radius: 6px;
+}
+.pathinput:focus { outline: none; border-color: #58a6ff; }
+.browsebtn { padding: 0 12px; display: flex; align-items: center; }
 .vs { color: #8b949e; }
 .big { font-size: 15px; }
 .compare.big { padding: 12px 28px; }
