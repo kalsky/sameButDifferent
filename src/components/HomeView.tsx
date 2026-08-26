@@ -1,12 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Settings, Folder, File, X, Info, Type } from "lucide-react";
+import { Settings, Folder, File, X, Info, Type, GitBranch } from "lucide-react";
 import type { Recent } from "../storage";
+import { gitBranches } from "../api";
 
 interface Props {
   onCompareFolders: (a: string, b: string) => void;
   onCompareFiles: (a: string, b: string) => void;
   onCompareText: () => void;
+  onCompareBranches: (repo: string, refA: string, refB: string) => void;
   recents: Recent[];
   onPick: (r: Recent) => void;
   onRemoveRecent: (r: Recent) => void;
@@ -15,7 +17,7 @@ interface Props {
   onOpenAbout: () => void;
 }
 
-type Mode = "folders" | "files" | "text";
+type Mode = "folders" | "files" | "text" | "branches";
 
 const basename = (p: string) => p.replace(/\/$/, "").split("/").pop() || p;
 
@@ -24,6 +26,7 @@ export function HomeView({
   onCompareFolders,
   onCompareFiles,
   onCompareText,
+  onCompareBranches,
   recents,
   onPick,
   onRemoveRecent,
@@ -34,15 +37,37 @@ export function HomeView({
   const [mode, setMode] = useState<Mode>("folders");
   const [a, setA] = useState("");
   const [b, setB] = useState("");
+  const [repo, setRepo] = useState("");
+  const [branches, setBranches] = useState<string[]>([]);
+  const [branchErr, setBranchErr] = useState("");
 
   async function pick(set: (s: string) => void) {
-    const sel = await open({ directory: mode === "folders" });
+    const sel = await open({ directory: mode !== "files" });
     if (typeof sel === "string") set(sel);
   }
 
-  const ready = mode === "text" || (a && b);
+  // Load the repo's branches whenever the folder changes; a non-repo just reports back.
+  useEffect(() => {
+    if (mode !== "branches" || !repo) return;
+    let live = true;
+    gitBranches(repo).then(
+      (list) => live && (setBranches(list), setBranchErr(""), setA(list[0] || ""), setB(list[1] || "")),
+      (e) => live && (setBranches([]), setBranchErr(String(e))),
+    );
+    return () => {
+      live = false;
+    };
+  }, [repo, mode]);
+
+  const ready = mode === "text" || (a && b && (mode !== "branches" || (repo && a !== b)));
   const go = () =>
-    mode === "text" ? onCompareText() : mode === "folders" ? onCompareFolders(a, b) : onCompareFiles(a, b);
+    mode === "text"
+      ? onCompareText()
+      : mode === "branches"
+        ? onCompareBranches(repo, a, b)
+        : mode === "folders"
+          ? onCompareFolders(a, b)
+          : onCompareFiles(a, b);
 
   return (
     <div className="home">
@@ -59,10 +84,55 @@ export function HomeView({
         <button className={mode === "text" ? "on" : ""} onClick={() => setMode("text")}>
           <Type size={15} /> Compare Text
         </button>
+        <button
+          className={mode === "branches" ? "on" : ""}
+          onClick={() => {
+            setMode("branches");
+            setA("");
+            setB("");
+          }}
+        >
+          <GitBranch size={15} /> Compare Branches
+        </button>
       </div>
 
       {mode === "text" ? (
         <p className="hint">Paste or type text into either side.</p>
+      ) : mode === "branches" ? (
+        <div className="branchpick">
+          <div className="pickfield">
+            <input
+              className="pathinput wide"
+              value={repo}
+              spellCheck={false}
+              placeholder="Repository folder…"
+              onChange={(e) => setRepo(e.target.value)}
+            />
+            <button className="browsebtn" title="Browse…" onClick={() => pick(setRepo)}>
+              <Folder size={15} />
+            </button>
+          </div>
+          {branchErr ? (
+            <p className="hint err">Not a git repository.</p>
+          ) : (
+            <div className="pickrow">
+              <select className="pathinput" value={a} onChange={(e) => setA(e.target.value)}>
+                {branches.map((n) => (
+                  <option key={n} value={n}>{n}</option>
+                ))}
+              </select>
+              <span className="vs">vs</span>
+              <select className="pathinput" value={b} onChange={(e) => setB(e.target.value)}>
+                {branches.map((n) => (
+                  <option key={n} value={n}>{n}</option>
+                ))}
+              </select>
+            </div>
+          )}
+          <p className="hint">
+            Each branch opens in its own worktree — saved merges land on that branch, ready to commit.
+          </p>
+        </div>
       ) : (
       <div className="pickrow">
         <div className="pickfield">

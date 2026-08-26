@@ -88,6 +88,10 @@ pub fn run() {
             commands::write_text,
             commands::copy_file,
             commands::read_hex,
+            commands::git_branches,
+            commands::git_worktrees,
+            commands::git_dirty,
+            commands::git_cleanup,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

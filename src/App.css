@@ -83,6 +83,9 @@ button:disabled { opacity: 0.45; cursor: default; }
 }
 .pathinput:focus { outline: none; border-color: #58a6ff; }
 .browsebtn { padding: 0 12px; display: flex; align-items: center; }
+.branchpick { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.pathinput.wide { width: 520px; max-width: 80vw; }
+.hint.err { color: #f85149; }
 .vs { color: #8b949e; }
 .big { font-size: 15px; }
 .compare.big { padding: 12px 28px; }

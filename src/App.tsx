@@ -3,7 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import "./App.css";
 import type { CompareSession } from "./types";
-import { scanSession } from "./api";
+import { scanSession, gitWorktrees, gitCleanup } from "./api";
 import { joinPath } from "./format";
 import {
   getExcludes,
@@ -55,6 +55,9 @@ function App() {
   const [mergeOpts, setMergeOptsState] = useState<MergeOpts>(getMergeOpts);
   const [showSettings, setShowSettings] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
+  // Repo behind the current branch comparison, so its temp worktrees can be torn down
+  // when the user leaves. null for ordinary folder/file compares.
+  const [branchRepo, setBranchRepo] = useState<string | null>(null);
   // pendingScan: set synchronously on button click so the spinner renders before the scan starts.
   // The effect below picks it up after paint and runs the actual Tauri call.
   const [pendingScan, setPendingScan] = useState<{
@@ -98,6 +101,7 @@ function App() {
   }, []);
 
   function compareFolders(a: string, b: string) {
+    setBranchRepo(null);
     setRecents(addRecent("folders", a, b));
     setPendingScan({ roots: [a, b], excludes, useGitignore });
   }
@@ -106,6 +110,34 @@ function App() {
     setRecents(addRecent("files", a, b));
     setFile({ pathA: a, pathB: b, title: `${basename(a)} ↔ ${basename(b)}`, returnTo: "home" });
     setView("file");
+  }
+
+  // Branch compare reuses the folder pipeline: git materializes each ref as a real
+  // worktree, so a saved merge lands on that branch's working tree.
+  async function compareBranches(repo: string, refA: string, refB: string) {
+    try {
+      const [pa, pb] = await gitWorktrees(repo, refA, refB);
+      compareFolders(pa, pb);
+      setBranchRepo(repo);
+    } catch (e) {
+      alert(`Could not prepare branch worktrees:\n${e}`);
+    }
+  }
+
+  // Leaving a branch comparison tears down the temp worktrees and their scratch
+  // branches. Worktrees with uncommitted changes are kept and reported, so an unsaved
+  // merge is never thrown away behind the user's back.
+  async function leaveBranchCompare() {
+    const repo = branchRepo;
+    setBranchRepo(null);
+    if (!repo) return;
+    try {
+      const kept = await gitCleanup(repo);
+      if (kept.length)
+        alert(`Kept worktrees with uncommitted changes:\n${kept.join("\n")}\n\nCommit or discard them in your repo.`);
+    } catch {
+      /* cleanup is best-effort; a failure must not block navigation */
+    }
   }
 
   function compareText() {
@@ -180,6 +212,7 @@ function App() {
           onCompareFolders={compareFolders}
           onCompareFiles={compareFiles}
           onCompareText={compareText}
+          onCompareBranches={compareBranches}
           recents={recents}
           onPick={pickRecent}
           onRemoveRecent={(r) => setRecents(removeRecent(r))}
@@ -195,7 +228,10 @@ function App() {
           <FolderView
             session={session}
             onOpenFile={openFromFolder}
-            onBack={() => setView("home")}
+            onBack={() => {
+              leaveBranchCompare();
+              setView("home");
+            }}
             onRescan={rescan}
           />
         </div>

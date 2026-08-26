@@ -16,3 +16,13 @@ export const copyFile = (fromPath: string, toPath: string) =>
 
 export const readHex = (path: string, offset: number, len: number) =>
   invoke<HexPage>("read_hex", { path, offset, len });
+
+export const gitBranches = (repo: string) => invoke<string[]>("git_branches", { repo });
+
+export const gitWorktrees = (repo: string, refA: string, refB: string) =>
+  invoke<string[]>("git_worktrees", { repo, refA, refB });
+
+export const gitDirty = (path: string) => invoke<boolean>("git_dirty", { path });
+
+// Returns the worktree paths kept because they had uncommitted changes.
+export const gitCleanup = (repo: string) => invoke<string[]>("git_cleanup", { repo });
