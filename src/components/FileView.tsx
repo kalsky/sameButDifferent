@@ -344,6 +344,13 @@ export function FileView({ pathA, pathB, title, theme, mergeOpts, onBack, onDirt
         )}
       </div>
 
+      {(pathA || pathB) && (
+        <div className="fullpaths">
+          <span className="fullpath">{pathA}</span>
+          <span className="fullpath">{pathB}</span>
+        </div>
+      )}
+
       {kind === "Text" && (
         <div className="sideheaders">
           <div className="sidehead">
