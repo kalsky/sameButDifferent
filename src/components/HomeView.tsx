@@ -142,7 +142,7 @@ export function HomeView({
       </div>
 
       {mode === "text" ? (
-        <p className="hint">Paste or type text into either side.</p>
+        <p className="hint">Start a new comparison, paste or type text into either side.</p>
       ) : mode === "branches" ? (
         <div className="branchpick">
           <div className="pickfield">
