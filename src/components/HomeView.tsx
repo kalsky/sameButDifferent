@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Settings, Folder, File, X, Info, Type, GitBranch } from "lucide-react";
 import type { Recent } from "../storage";
+import { getPathHistory, addPathHistory } from "../storage";
 import { gitBranches } from "../api";
 
 interface Props {
@@ -40,6 +41,9 @@ export function HomeView({
   const [repo, setRepo] = useState("");
   const [branches, setBranches] = useState<string[]>([]);
   const [branchErr, setBranchErr] = useState("");
+  const [historyA, setHistoryA] = useState<string[]>(() => getPathHistory("a"));
+  const [historyB, setHistoryB] = useState<string[]>(() => getPathHistory("b"));
+  const [historyRepo, setHistoryRepo] = useState<string[]>(() => getPathHistory("repo"));
 
   async function pick(set: (s: string) => void) {
     const sel = await open({ directory: mode !== "files" });
@@ -60,14 +64,20 @@ export function HomeView({
   }, [repo, mode]);
 
   const ready = mode === "text" || (a && b && (mode !== "branches" || (repo && a !== b)));
-  const go = () =>
-    mode === "text"
-      ? onCompareText()
-      : mode === "branches"
-        ? onCompareBranches(repo, a, b)
-        : mode === "folders"
-          ? onCompareFolders(a, b)
-          : onCompareFiles(a, b);
+  const go = () => {
+    if (mode === "branches") {
+      setHistoryRepo(addPathHistory("repo", repo));
+      onCompareBranches(repo, a, b);
+      return;
+    }
+    if (mode === "text") {
+      onCompareText();
+      return;
+    }
+    setHistoryA(addPathHistory("a", a));
+    setHistoryB(addPathHistory("b", b));
+    (mode === "folders" ? onCompareFolders : onCompareFiles)(a, b);
+  };
 
   return (
     <div className="home">
@@ -106,8 +116,12 @@ export function HomeView({
               value={repo}
               spellCheck={false}
               placeholder="Repository folder…"
+              list="history-repo"
               onChange={(e) => setRepo(e.target.value)}
             />
+            <datalist id="history-repo">
+              {historyRepo.map((p) => <option key={p} value={p} />)}
+            </datalist>
             <button className="browsebtn" title="Browse…" onClick={() => pick(setRepo)}>
               <Folder size={15} />
             </button>
@@ -137,13 +151,17 @@ export function HomeView({
       <div className="pickrow">
         <div className="pickfield">
           <input
-            className="pathinput"
+            className="pathinput wide"
             value={a}
             spellCheck={false}
             placeholder={`Left ${mode === "folders" ? "folder" : "file"}…`}
+            list="history-a"
             onChange={(e) => setA(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && ready && go()}
           />
+          <datalist id="history-a">
+            {historyA.map((p) => <option key={p} value={p} />)}
+          </datalist>
           <button className="browsebtn" title="Browse…" onClick={() => pick(setA)}>
             {mode === "folders" ? <Folder size={15} /> : <File size={15} />}
           </button>
@@ -151,13 +169,17 @@ export function HomeView({
         <span className="vs">vs</span>
         <div className="pickfield">
           <input
-            className="pathinput"
+            className="pathinput wide"
             value={b}
             spellCheck={false}
             placeholder={`Right ${mode === "folders" ? "folder" : "file"}…`}
+            list="history-b"
             onChange={(e) => setB(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && ready && go()}
           />
+          <datalist id="history-b">
+            {historyB.map((p) => <option key={p} value={p} />)}
+          </datalist>
           <button className="browsebtn" title="Browse…" onClick={() => pick(setB)}>
             {mode === "folders" ? <Folder size={15} /> : <File size={15} />}
           </button>

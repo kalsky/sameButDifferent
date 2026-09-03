@@ -112,3 +112,29 @@ export function clearRecents(): Recent[] {
   localStorage.removeItem(RECENTS_KEY);
   return [];
 }
+
+// Per-side path history, independent of the a/b pairing in Recent — so the left field's
+// dropdown fills from paths that were ever typed on the left, same for right.
+export type PathSide = "a" | "b" | "repo";
+const PATH_HISTORY_MAX = 10;
+
+function pathHistoryKey(side: PathSide): string {
+  return `sbd.pathHistory.${side}`;
+}
+
+export function getPathHistory(side: PathSide): string[] {
+  try {
+    const raw = localStorage.getItem(pathHistoryKey(side));
+    if (raw) return JSON.parse(raw);
+  } catch {
+    /* ignore */
+  }
+  return [];
+}
+
+export function addPathHistory(side: PathSide, path: string): string[] {
+  if (!path) return getPathHistory(side);
+  const next = [path, ...getPathHistory(side).filter((p) => p !== path)].slice(0, PATH_HISTORY_MAX);
+  localStorage.setItem(pathHistoryKey(side), JSON.stringify(next));
+  return next;
+}
