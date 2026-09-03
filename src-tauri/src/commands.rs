@@ -275,6 +275,39 @@ pub fn git_dirty(path: String) -> Result<bool, String> {
     Ok(!git(&path, &["status", "--porcelain"])?.trim().is_empty())
 }
 
+/// Filesystem autocomplete for a path field: list the entries of `partial`'s parent
+/// directory whose name starts with what's typed after the last '/'. `dirs_only` filters
+/// out files for the folder-picker fields.
+#[tauri::command]
+pub fn list_paths(partial: String, dirs_only: bool) -> Vec<String> {
+    let (dir, prefix) = match partial.rfind('/') {
+        Some(i) => (&partial[..=i], &partial[i + 1..]),
+        None => ("./", partial.as_str()),
+    };
+    let read_dir = if dir.is_empty() { Path::new("/") } else { Path::new(dir) };
+    let Ok(entries) = std::fs::read_dir(read_dir) else { return vec![] };
+
+    let mut out: Vec<String> = entries
+        .flatten()
+        .filter(|e| {
+            let name = e.file_name();
+            let name = name.to_string_lossy();
+            name.starts_with(prefix) && !name.starts_with('.')
+        })
+        .filter(|e| !dirs_only || e.path().is_dir())
+        .map(|e| {
+            let mut p = format!("{}{}", dir, e.file_name().to_string_lossy());
+            if e.path().is_dir() {
+                p.push('/');
+            }
+            p
+        })
+        .collect();
+    out.sort();
+    out.truncate(50);
+    out
+}
+
 #[cfg(test)]
 mod git_tests {
     use super::*;

@@ -26,3 +26,7 @@ export const gitDirty = (path: string) => invoke<boolean>("git_dirty", { path })
 
 // Returns the worktree paths kept because they had uncommitted changes.
 export const gitCleanup = (repo: string) => invoke<string[]>("git_cleanup", { repo });
+
+// Filesystem autocomplete: entries of `partial`'s parent dir matching what's typed so far.
+export const listPaths = (partial: string, dirsOnly: boolean) =>
+  invoke<string[]>("list_paths", { partial, dirsOnly });

@@ -3,7 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { Settings, Folder, File, X, Info, Type, GitBranch } from "lucide-react";
 import type { Recent } from "../storage";
 import { getPathHistory, addPathHistory } from "../storage";
-import { gitBranches } from "../api";
+import { gitBranches, listPaths } from "../api";
 
 interface Props {
   onCompareFolders: (a: string, b: string) => void;
@@ -21,6 +21,37 @@ interface Props {
 type Mode = "folders" | "files" | "text" | "branches";
 
 const basename = (p: string) => p.replace(/\/$/, "").split("/").pop() || p;
+
+// Suggestions for one path field: history first, then live filesystem matches for
+// whatever's typed so far. Debounced so fast typing doesn't fire an invoke per keystroke.
+function usePathSuggestions(value: string, history: string[], dirsOnly: boolean): string[] {
+  const [fsMatches, setFsMatches] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!value) {
+      setFsMatches([]);
+      return;
+    }
+    let live = true;
+    const t = setTimeout(() => {
+      listPaths(value, dirsOnly).then((paths) => live && setFsMatches(paths));
+    }, 120);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [value, dirsOnly]);
+
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const p of [...fsMatches, ...history]) {
+    if (!seen.has(p)) {
+      seen.add(p);
+      out.push(p);
+    }
+  }
+  return out;
+}
 
 // Launch screen: pick two folders or two files to compare. Array-ish so 3-way slots in later.
 export function HomeView({
@@ -44,6 +75,10 @@ export function HomeView({
   const [historyA, setHistoryA] = useState<string[]>(() => getPathHistory("a"));
   const [historyB, setHistoryB] = useState<string[]>(() => getPathHistory("b"));
   const [historyRepo, setHistoryRepo] = useState<string[]>(() => getPathHistory("repo"));
+  const dirsOnly = mode !== "files";
+  const suggestA = usePathSuggestions(a, historyA, dirsOnly);
+  const suggestB = usePathSuggestions(b, historyB, dirsOnly);
+  const suggestRepo = usePathSuggestions(repo, historyRepo, true);
 
   async function pick(set: (s: string) => void) {
     const sel = await open({ directory: mode !== "files" });
@@ -120,7 +155,7 @@ export function HomeView({
               onChange={(e) => setRepo(e.target.value)}
             />
             <datalist id="history-repo">
-              {historyRepo.map((p) => <option key={p} value={p} />)}
+              {suggestRepo.map((p) => <option key={p} value={p} />)}
             </datalist>
             <button className="browsebtn" title="Browse…" onClick={() => pick(setRepo)}>
               <Folder size={15} />
@@ -160,7 +195,7 @@ export function HomeView({
             onKeyDown={(e) => e.key === "Enter" && ready && go()}
           />
           <datalist id="history-a">
-            {historyA.map((p) => <option key={p} value={p} />)}
+            {suggestA.map((p) => <option key={p} value={p} />)}
           </datalist>
           <button className="browsebtn" title="Browse…" onClick={() => pick(setA)}>
             {mode === "folders" ? <Folder size={15} /> : <File size={15} />}
@@ -178,7 +213,7 @@ export function HomeView({
             onKeyDown={(e) => e.key === "Enter" && ready && go()}
           />
           <datalist id="history-b">
-            {historyB.map((p) => <option key={p} value={p} />)}
+            {suggestB.map((p) => <option key={p} value={p} />)}
           </datalist>
           <button className="browsebtn" title="Browse…" onClick={() => pick(setB)}>
             {mode === "folders" ? <Folder size={15} /> : <File size={15} />}

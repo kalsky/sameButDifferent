@@ -92,6 +92,7 @@ pub fn run() {
             commands::git_worktrees,
             commands::git_dirty,
             commands::git_cleanup,
+            commands::list_paths,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
