@@ -9,6 +9,7 @@ import type { FileDiff } from "../types";
 import type { MergeOpts } from "../storage";
 import { openFile, writeText } from "../api";
 import { themeExt } from "../themes";
+import { equivDiff, type Equiv } from "../equiv";
 import { HexView } from "./HexView";
 import { ImageView } from "./ImageView";
 import { PdfView } from "./PdfView";
@@ -76,11 +77,25 @@ interface Props {
   title: string;
   theme: string;
   mergeOpts: MergeOpts;
+  equiv: Equiv;
+  equivOn: boolean;
+  onToggleEquiv: (on: boolean) => void;
   onBack: () => void;
   onDirtyChange: (dirty: boolean) => void;
 }
 
-export function FileView({ pathA, pathB, title, theme, mergeOpts, onBack, onDirtyChange }: Props) {
+export function FileView({
+  pathA,
+  pathB,
+  title,
+  theme,
+  mergeOpts,
+  equiv,
+  equivOn,
+  onToggleEquiv,
+  onBack,
+  onDirtyChange,
+}: Props) {
   const [kind, setKind] = useState<FileDiff["kind"] | null>(null);
   const [dirtyA, setDirtyA] = useState(false);
   const [dirtyB, setDirtyB] = useState(false);
@@ -92,6 +107,8 @@ export function FileView({ pathA, pathB, title, theme, mergeOpts, onBack, onDirt
   const offsets = useRef<ChunkPos[]>([]); // chunks, in order, for next/prev navigation
   const lastChunks = useRef<ChunkPos[]>([]); // last measured chunks, for re-measuring on resize
   const cursor = useRef(-1);
+  // Buffers of the last editor torn down, keyed by its paths (see the load effect).
+  const saved = useRef<{ key: string; a: string; b: string } | null>(null);
 
   // Scratch text (no paths) is never "unsaved" — there is nothing to save it to.
   useEffect(
@@ -120,7 +137,7 @@ export function FileView({ pathA, pathB, title, theme, mergeOpts, onBack, onDirt
       fromB: c.fromB,
       toB: c.toB,
     }));
-    const same = mv.a.state.doc.toString() === mv.b.state.doc.toString();
+    const same = chunks.length === 0;
     const len = Math.max(1, mv.b.state.doc.length);
     // Keep the whole chunk, not just the B offset: a deletion is zero-width in B, where
     // that offset resolves past the spacer, so next/prev has to scroll by the side that
@@ -247,9 +264,17 @@ export function FileView({ pathA, pathB, title, theme, mergeOpts, onBack, onDirt
     let live = true;
     let onScroll: (() => void) | null = null;
     let scroller: HTMLElement | null = null;
-    setKind(null);
-    setDirtyA(false);
-    setDirtyB(false);
+    // Rebuilding for the same files (e.g. the equivalences toggle) keeps the current,
+    // possibly unsaved, buffers instead of re-reading from disk.
+    const key = `${pathA}\n${pathB}`;
+    const keep: FileDiff | null =
+      saved.current?.key === key ? { kind: "Text", a: saved.current.a, b: saved.current.b } : null;
+    saved.current = null;
+    if (!keep) {
+      setKind(null);
+      setDirtyA(false);
+      setDirtyB(false);
+    }
     setStatus("");
     setMarks([]);
     setBtns([]);
@@ -259,7 +284,9 @@ export function FileView({ pathA, pathB, title, theme, mergeOpts, onBack, onDirt
     merge.current = null;
 
     // ponytail: empty paths = scratch text compare; same editor, just no file to read or save.
-    const load = pathA || pathB
+    const load = keep
+      ? Promise.resolve(keep)
+      : pathA || pathB
       ? openFile(pathA, pathB)
       : Promise.resolve({ kind: "Text", a: "", b: "" } as FileDiff);
 
@@ -282,6 +309,7 @@ export function FileView({ pathA, pathB, title, theme, mergeOpts, onBack, onDirt
           b: { doc: fd.b, extensions: [basicSetup, th, lang, mark("B")] },
           parent: host.current,
           highlightChanges: mergeOpts.highlightChanges,
+          diffConfig: equiv.size ? { override: equivDiff(equiv) } : undefined,
         });
         // Buttons are positioned in viewport coordinates, so re-measure as it scrolls.
         // BOTH panes need the listener: the two scroll in lockstep, but the event only
@@ -301,10 +329,12 @@ export function FileView({ pathA, pathB, title, theme, mergeOpts, onBack, onDirt
     return () => {
       live = false;
       if (onScroll) scroller?.removeEventListener("scroll", onScroll);
+      const mv = merge.current;
+      if (mv) saved.current = { key, a: mv.a.state.doc.toString(), b: mv.b.state.doc.toString() };
       merge.current?.destroy();
       merge.current = null;
     };
-  }, [pathA, pathB, theme, mergeOpts]);
+  }, [pathA, pathB, theme, mergeOpts, equiv]);
 
   function copyAll(dir: "AtoB" | "BtoA") {
     const mv = merge.current;
@@ -332,6 +362,12 @@ export function FileView({ pathA, pathB, title, theme, mergeOpts, onBack, onDirt
       <div className="toolbar">
         <button onClick={onBack}><ArrowLeft size={15} /> Back</button>
         <span className="filetitle">{title}</span>
+        {kind === "Text" && (
+          <label className="toggle" title="Treat the equivalent words from Settings as identical">
+            <input type="checkbox" checked={equivOn} onChange={(e) => onToggleEquiv(e.target.checked)} />
+            ignore equivalents
+          </label>
+        )}
         {kind === "Text" && (
           <span className="diffnav">
             <button title="previous difference" disabled={!marks.length} onClick={() => step(-1)}>

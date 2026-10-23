@@ -3,14 +3,16 @@ import { EditorView, basicSetup } from "codemirror";
 import { javascript } from "@codemirror/lang-javascript";
 import { DEFAULT_EXCLUDES, setExcludes, type MergeOpts } from "../storage";
 import { THEME_NAMES, themeExt } from "../themes";
+import { parseEquivalents } from "../equiv";
 
 interface Props {
   excludes: string[];
   useGitignore: boolean;
   theme: string;
+  equivalents: string[][];
   mergeOpts: MergeOpts;
   onClose: () => void;
-  onSave: (list: string[], useGitignore: boolean) => void;
+  onSave: (list: string[], useGitignore: boolean, equivalents: string[][]) => void;
   onThemeChange: (name: string) => void;
   onMergeOptsChange: (o: MergeOpts) => void;
 }
@@ -43,6 +45,7 @@ export function SettingsModal({
   excludes,
   useGitignore,
   theme,
+  equivalents,
   mergeOpts,
   onClose,
   onSave,
@@ -51,6 +54,7 @@ export function SettingsModal({
 }: Props) {
   const [text, setText] = useState(excludes.join("\n"));
   const [gitignore, setGitignore] = useState(useGitignore);
+  const [equivText, setEquivText] = useState(equivalents.map((g) => g.join(", ")).join("\n"));
 
   function parse(t: string) {
     return t.split(/[\n,]/).map((s) => s.trim()).filter(Boolean);
@@ -87,6 +91,20 @@ export function SettingsModal({
           Show per-change copy buttons (← / →) in the gutter
         </label>
 
+        <h3 style={{ marginTop: 20 }}>Equivalent words</h3>
+        <p className="muted">
+          One group per line, comma-separated — e.g. <code>environment, deployment</code> or{" "}
+          <code>Stack Automation, Torque</code>. Whole words/phrases only, case-sensitive. Switch on per comparison with “ignore equivalents”: differences
+          that are only these swaps are not highlighted, and files that differ only by them
+          count as identical.
+        </p>
+        <textarea
+          className="excludes"
+          value={equivText}
+          spellCheck={false}
+          onChange={(e) => setEquivText(e.target.value)}
+        />
+
         <h3 style={{ marginTop: 20 }}>Exclude from comparison</h3>
         <label className="setrow">
           <input
@@ -115,7 +133,7 @@ export function SettingsModal({
             onClick={() => {
               const list = parse(text);
               setExcludes(list);
-              onSave(list, gitignore);
+              onSave(list, gitignore, parseEquivalents(equivText));
             }}
           >
             Save

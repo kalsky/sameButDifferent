@@ -11,9 +11,10 @@ pub fn scan_session(
     roots: Vec<String>,
     excludes: Vec<String>,
     use_gitignore: bool,
+    equivalents: Vec<Vec<String>>,
 ) -> CompareSession {
     let mut tree = walk::build_tree(&roots, &excludes, use_gitignore);
-    compare::resolve_statuses(&roots, &mut tree);
+    compare::resolve_statuses(&roots, &mut tree, &compare::equiv_map(&equivalents));
     CompareSession { roots, tree }
 }
 

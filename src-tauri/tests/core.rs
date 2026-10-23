@@ -77,6 +77,7 @@ fn walk_merge_and_statuses() {
         ],
         vec![],
         true,
+        vec![],
     );
 
     assert_eq!(find(&session.tree, "same.txt").unwrap().status, Status::Same);
@@ -140,6 +141,7 @@ fn compare_ladder() {
         ],
         vec![],
         true,
+        vec![],
     );
 
     let f1 = find(&s.tree, "f1").unwrap();
@@ -241,6 +243,7 @@ fn three_side_readiness() {
         ],
         vec![],
         true,
+        vec![],
     );
     let f = find(&s.tree, "f").unwrap();
     assert_eq!(f.sides.len(), 3);
@@ -264,6 +267,7 @@ fn excludes_prune_dirs() {
         ],
         vec!["node_modules".to_string()],
         true,
+        vec![],
     );
     assert!(find(&s.tree, "keep.txt").is_some());
     assert!(find(&s.tree, "node_modules").is_none());
@@ -287,6 +291,7 @@ fn excludes_match_globs() {
         ],
         vec!["*.md".to_string()],
         true,
+        vec![],
     );
     assert!(find(&s.tree, "keep.txt").is_some());
     assert!(find(&s.tree, "README.md").is_none());
@@ -310,11 +315,11 @@ fn gitignore_toggle() {
         b.path().to_string_lossy().to_string(),
     ];
 
-    let on = scan_session(roots.clone(), vec![], true);
+    let on = scan_session(roots.clone(), vec![], true, vec![]);
     assert!(find(&on.tree, "keep.txt").is_some());
     assert!(find(&on.tree, "secret.txt").is_none());
 
-    let off = scan_session(roots, vec![], false);
+    let off = scan_session(roots, vec![], false, vec![]);
     assert!(find(&off.tree, "secret.txt").is_some());
 }
 
@@ -341,6 +346,7 @@ fn gitignore_is_per_side() {
         ],
         vec![],
         true,
+        vec![],
     );
 
     // Present only on B: A's copy was ignored, B's was not (B has no .git).
@@ -377,4 +383,39 @@ fn atomic_write_leaves_no_debris() {
     let err = copy_file(p(d.path(), "nope.txt"), p(d.path(), "f.txt"));
     assert!(err.is_err());
     assert_eq!(fs::read_to_string(d.path().join("f.txt")).unwrap(), "fresh\n");
+}
+
+// 14. equivalent words: files differing only by listed synonyms are Same, but only
+// when the equivalences are passed, and a real difference still shows.
+#[test]
+fn equivalent_words_are_ignored() {
+    let a = TempDir::new().unwrap();
+    let b = TempDir::new().unwrap();
+    write(a.path(), "cfg.yml", "name: environment-prod\n");
+    write(b.path(), "cfg.yml", "name: deployment-prod\n");
+    write(a.path(), "other.yml", "name: environment\nx: 1\n");
+    write(b.path(), "other.yml", "name: deployment\nx: 2\n");
+    // substring of a listed word must not match
+    write(a.path(), "sub.yml", "environments\n");
+    write(b.path(), "sub.yml", "deployments\n");
+    // multi-word phrase on one side, single word on the other
+    write(a.path(), "phrase.txt", "Run Stack Automation now\n");
+    write(b.path(), "phrase.txt", "Run Torque now\n");
+    let roots = vec![
+        a.path().to_string_lossy().to_string(),
+        b.path().to_string_lossy().to_string(),
+    ];
+    let eq = vec![
+        vec!["environment".to_string(), "deployment".to_string()],
+        vec!["Stack Automation".to_string(), "Torque".to_string()],
+    ];
+
+    let on = scan_session(roots.clone(), vec![], true, eq);
+    assert_eq!(find(&on.tree, "cfg.yml").unwrap().status, Status::Same);
+    assert_eq!(find(&on.tree, "other.yml").unwrap().status, Status::Differ);
+    assert_eq!(find(&on.tree, "sub.yml").unwrap().status, Status::Differ);
+    assert_eq!(find(&on.tree, "phrase.txt").unwrap().status, Status::Same);
+
+    let off = scan_session(roots, vec![], true, vec![]);
+    assert_eq!(find(&off.tree, "cfg.yml").unwrap().status, Status::Differ);
 }

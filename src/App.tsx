@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import "./App.css";
 import type { CompareSession } from "./types";
 import { scanSession, gitWorktrees, gitCleanup } from "./api";
 import { joinPath } from "./format";
+import { equivMap } from "./equiv";
 import {
   getExcludes,
   getUseGitignore,
@@ -17,6 +18,10 @@ import {
   setTheme,
   getMergeOpts,
   setMergeOpts,
+  getEquivalents,
+  setEquivalents,
+  getEquivOn,
+  setEquivOn,
   type Recent,
   type MergeOpts,
 } from "./storage";
@@ -53,6 +58,10 @@ function App() {
   const [recents, setRecents] = useState<Recent[]>(getRecents);
   const [theme, setThemeState] = useState<string>(getTheme);
   const [mergeOpts, setMergeOptsState] = useState<MergeOpts>(getMergeOpts);
+  const [equivalents, setEquivalentsState] = useState<string[][]>(getEquivalents);
+  // Per comparison: loaded from storage whenever a new pair is opened.
+  const [equivOn, setEquivOnState] = useState(false);
+  const equiv = useMemo(() => equivMap(equivOn ? equivalents : []), [equivOn, equivalents]);
   const [showSettings, setShowSettings] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
   // Repo behind the current branch comparison, so its temp worktrees can be torn down
@@ -64,6 +73,7 @@ function App() {
     roots: string[];
     excludes: string[];
     useGitignore: boolean;
+    equivalents: string[][];
   } | null>(null);
   const scanning = pendingScan !== null;
   const unsavedRef = useRef(false);
@@ -103,11 +113,14 @@ function App() {
   function compareFolders(a: string, b: string) {
     setBranchRepo(null);
     setRecents(addRecent("folders", a, b));
-    setPendingScan({ roots: [a, b], excludes, useGitignore });
+    const on = getEquivOn(a, b);
+    setEquivOnState(on);
+    setPendingScan({ roots: [a, b], excludes, useGitignore, equivalents: on ? equivalents : [] });
   }
 
   function compareFiles(a: string, b: string) {
     setRecents(addRecent("files", a, b));
+    setEquivOnState(getEquivOn(a, b));
     setFile({ pathA: a, pathB: b, title: `${basename(a)} ↔ ${basename(b)}`, returnTo: "home" });
     setView("file");
   }
@@ -141,6 +154,7 @@ function App() {
   }
 
   function compareText() {
+    setEquivOnState(false);
     setFile({ pathA: "", pathB: "", title: "Text compare", returnTo: "home" });
     setView("file");
   }
@@ -179,17 +193,31 @@ function App() {
     }
   }
 
-  function rescan() {
+  function rescan(on = equivOn) {
     if (!session) return;
-    setPendingScan({ roots: session.roots, excludes, useGitignore });
+    setPendingScan({ roots: session.roots, excludes, useGitignore, equivalents: on ? equivalents : [] });
+  }
+
+  // Remembered per pair: the folder pair, or the file pair for a direct file compare.
+  // Inside a folder compare the tree is rescanned so its statuses match the file view.
+  function toggleEquiv(on: boolean) {
+    setEquivOnState(on);
+    if (view === "file" && file?.returnTo === "home") {
+      setEquivOn(file.pathA, file.pathB, on);
+    } else if (session) {
+      setEquivOn(session.roots[0], session.roots[1], on);
+      rescan(on);
+    }
   }
 
   useEffect(() => {
     if (!pendingScan) return;
     const t = setTimeout(() => {
-      scanSession(pendingScan.roots, pendingScan.excludes, pendingScan.useGitignore).then((s) => {
+      const p = pendingScan;
+      scanSession(p.roots, p.excludes, p.useGitignore, p.equivalents).then((s) => {
         setSession(s);
-        setView("folder");
+        // A rescan triggered from the file view (equivalences toggle) stays there.
+        setView((v) => (v === "file" ? v : "folder"));
         setPendingScan(null);
       });
     }, 50);
@@ -232,7 +260,9 @@ function App() {
               leaveBranchCompare();
               setView("home");
             }}
-            onRescan={rescan}
+            onRescan={() => rescan()}
+            equivOn={equivOn}
+            onToggleEquiv={toggleEquiv}
           />
         </div>
       )}
@@ -245,6 +275,9 @@ function App() {
             title={file.title}
             theme={theme}
             mergeOpts={mergeOpts}
+            equiv={equiv}
+            equivOn={equivOn}
+            onToggleEquiv={toggleEquiv}
             onBack={leaveFile}
             onDirtyChange={setDirty}
           />
@@ -256,8 +289,11 @@ function App() {
           excludes={excludes}
           useGitignore={useGitignore}
           theme={theme}
+          equivalents={equivalents}
           onClose={() => setShowSettings(false)}
-          onSave={(list, gitignore) => {
+          onSave={(list, gitignore, groups) => {
+            setEquivalents(groups);
+            setEquivalentsState(groups);
             setExcludesState(list);
             setUseGitignore(gitignore);
             setUseGitignoreState(gitignore);

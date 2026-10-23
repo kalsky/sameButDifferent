@@ -9,6 +9,8 @@ interface Props {
   onOpenFile: (rel: string) => void;
   onBack: () => void;
   onRescan: () => void;
+  equivOn: boolean;
+  onToggleEquiv: (on: boolean) => void;
 }
 
 type Dir = "AtoB" | "BtoA";
@@ -17,7 +19,7 @@ interface Pending {
   dir: Dir;
 }
 
-export function FolderView({ session, onOpenFile, onBack, onRescan }: Props) {
+export function FolderView({ session, onOpenFile, onBack, onRescan, equivOn, onToggleEquiv }: Props) {
   const [diffOnly, setDiffOnly] = useState(true);
   const [pending, setPending] = useState<Pending | null>(null);
   const [dontAsk, setDontAsk] = useState(false);
@@ -51,6 +53,10 @@ export function FolderView({ session, onOpenFile, onBack, onRescan }: Props) {
         <label className="toggle">
           <input type="checkbox" checked={diffOnly} onChange={(e) => setDiffOnly(e.target.checked)} />
           differences only
+        </label>
+        <label className="toggle" title="Treat the equivalent words from Settings as identical">
+          <input type="checkbox" checked={equivOn} onChange={(e) => onToggleEquiv(e.target.checked)} />
+          ignore equivalents
         </label>
         <button onClick={onRescan} disabled={busy}><RefreshCw size={14} /> Rescan</button>
       </div>

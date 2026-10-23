@@ -78,6 +78,44 @@ export function setUseGitignore(on: boolean) {
   localStorage.setItem(GITIGNORE_KEY, String(on));
 }
 
+// Equivalent-word groups (see equiv.ts), plus which comparisons have them switched on —
+// keyed by the compared pair, so some folders use them and others don't.
+const EQUIV_KEY = "sbd.equivalents";
+const EQUIV_ON_KEY = "sbd.equivOn";
+
+export function getEquivalents(): string[][] {
+  try {
+    const raw = localStorage.getItem(EQUIV_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    /* ignore */
+  }
+  return [];
+}
+
+export function setEquivalents(groups: string[][]) {
+  localStorage.setItem(EQUIV_KEY, JSON.stringify(groups));
+}
+
+function equivOnMap(): Record<string, boolean> {
+  try {
+    return JSON.parse(localStorage.getItem(EQUIV_ON_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+export function getEquivOn(a: string, b: string): boolean {
+  return !!equivOnMap()[`${a}\n${b}`];
+}
+
+export function setEquivOn(a: string, b: string, on: boolean) {
+  const m = equivOnMap();
+  if (on) m[`${a}\n${b}`] = true;
+  else delete m[`${a}\n${b}`];
+  localStorage.setItem(EQUIV_ON_KEY, JSON.stringify(m));
+}
+
 export interface Recent {
   mode: "folders" | "files";
   a: string;
