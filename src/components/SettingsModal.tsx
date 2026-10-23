@@ -93,8 +93,8 @@ export function SettingsModal({
 
         <h3 style={{ marginTop: 20 }}>Equivalent words</h3>
         <p className="muted">
-          One group per line, comma-separated — e.g. <code>environment, deployment</code> or{" "}
-          <code>Stack Automation, Torque</code>. Whole words/phrases only, case-sensitive. Switch on per comparison with “ignore equivalents”: differences
+          One group per line, comma-separated — e.g. <code>customer, client</code> or{" "}
+          <code>Sign In, Login</code>. Whole words/phrases only, case-sensitive. Switch on per comparison with “ignore equivalents”: differences
           that are only these swaps are not highlighted, and files that differ only by them
           count as identical.
         </p>

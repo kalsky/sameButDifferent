@@ -391,23 +391,23 @@ fn atomic_write_leaves_no_debris() {
 fn equivalent_words_are_ignored() {
     let a = TempDir::new().unwrap();
     let b = TempDir::new().unwrap();
-    write(a.path(), "cfg.yml", "name: environment-prod\n");
-    write(b.path(), "cfg.yml", "name: deployment-prod\n");
-    write(a.path(), "other.yml", "name: environment\nx: 1\n");
-    write(b.path(), "other.yml", "name: deployment\nx: 2\n");
+    write(a.path(), "cfg.yml", "name: customer-prod\n");
+    write(b.path(), "cfg.yml", "name: client-prod\n");
+    write(a.path(), "other.yml", "name: customer\nx: 1\n");
+    write(b.path(), "other.yml", "name: client\nx: 2\n");
     // substring of a listed word must not match
-    write(a.path(), "sub.yml", "environments\n");
-    write(b.path(), "sub.yml", "deployments\n");
+    write(a.path(), "sub.yml", "customers\n");
+    write(b.path(), "sub.yml", "clients\n");
     // multi-word phrase on one side, single word on the other
-    write(a.path(), "phrase.txt", "Run Stack Automation now\n");
-    write(b.path(), "phrase.txt", "Run Torque now\n");
+    write(a.path(), "phrase.txt", "Run Sign In now\n");
+    write(b.path(), "phrase.txt", "Run Login now\n");
     let roots = vec![
         a.path().to_string_lossy().to_string(),
         b.path().to_string_lossy().to_string(),
     ];
     let eq = vec![
-        vec!["environment".to_string(), "deployment".to_string()],
-        vec!["Stack Automation".to_string(), "Torque".to_string()],
+        vec!["customer".to_string(), "client".to_string()],
+        vec!["Sign In".to_string(), "Login".to_string()],
     ];
 
     let on = scan_session(roots.clone(), vec![], true, eq);

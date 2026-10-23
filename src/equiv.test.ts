@@ -2,11 +2,11 @@ import { describe, it, expect } from "vitest";
 import { equivDiff, equivMap, parseEquivalents } from "./equiv";
 
 describe("equivalent words", () => {
-  const eq = equivMap(parseEquivalents("environment, deployment\nfoo, bar\nStack Automation, Torque"));
+  const eq = equivMap(parseEquivalents("customer, client\nfoo, bar\nSign In, Login"));
 
   it("hides swaps, keeps real changes at original offsets", () => {
-    const a = "name: environment-prod\nx: 1\n";
-    const b = "name: deployment-prod\nx: 2\n";
+    const a = "name: customer-prod\nx: 1\n";
+    const b = "name: client-prod\nx: 2\n";
     const changes = equivDiff(eq)(a, b);
     expect(changes).toHaveLength(1);
     const [c] = changes;
@@ -15,12 +15,12 @@ describe("equivalent words", () => {
   });
 
   it("only matches whole words", () => {
-    expect(equivDiff(eq)("environments", "deployments").length).toBeGreaterThan(0);
+    expect(equivDiff(eq)("customers", "clients").length).toBeGreaterThan(0);
     expect(equivDiff(eq)("foo", "bar")).toHaveLength(0);
   });
 
   it("matches phrases", () => {
-    expect(equivDiff(eq)("Run Stack Automation now", "Run Torque now")).toHaveLength(0);
-    expect(equivDiff(eq)("Run Stack Automations", "Run Torques").length).toBeGreaterThan(0);
+    expect(equivDiff(eq)("Run Sign In now", "Run Login now")).toHaveLength(0);
+    expect(equivDiff(eq)("Run Sign Ins", "Run Logins").length).toBeGreaterThan(0);
   });
 });

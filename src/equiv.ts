@@ -1,12 +1,12 @@
-// Equivalent words: groups of words treated as identical when diffing ("environment"
-// == "deployment"). Mirrors normalize() in src-tauri/src/compare.rs — same word
+// Equivalent words: groups of words treated as identical when diffing ("customer"
+// == "client"). Mirrors normalize() in src-tauri/src/compare.rs — same word
 // definition, so the tree and the file view agree on what counts as a difference.
 import { diff, Change } from "@codemirror/merge";
 
 export type Equiv = Map<string, string>;
 
 // One group per line, entries separated by commas; an entry may be a phrase:
-// "Stack Automation, Torque".
+// "Sign In, Login".
 export function parseEquivalents(text: string): string[][] {
   return text
     .split("\n")
@@ -22,7 +22,7 @@ export function equivMap(groups: string[][]): Equiv {
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-// Whole-word/phrase matcher, longest entry first so "Stack Automation" beats "Stack".
+// Whole-word/phrase matcher, longest entry first so "Sign In" beats "Sign".
 function matcher(equiv: Equiv): RegExp | null {
   if (!equiv.size) return null;
   const alts = [...equiv.keys()].sort((x, y) => y.length - x.length).map(esc);
