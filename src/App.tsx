@@ -290,6 +290,7 @@ function App() {
             onToggleEquiv={toggleEquiv}
             onBack={leaveFile}
             onDirtyChange={setDirty}
+            onSaved={() => file.returnTo === "folder" && rescan(equivOn, true)}
           />
         </div>
       )}

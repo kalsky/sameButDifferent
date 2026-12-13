@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { MergeView } from "@codemirror/merge";
 import { EditorView, basicSetup } from "codemirror";
+import { keymap } from "@codemirror/view";
 import { LanguageDescription } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import type { Extension } from "@codemirror/state";
@@ -82,6 +83,7 @@ interface Props {
   onToggleEquiv: (on: boolean) => void;
   onBack: () => void;
   onDirtyChange: (dirty: boolean) => void;
+  onSaved?: () => void;
 }
 
 export function FileView({
@@ -95,6 +97,7 @@ export function FileView({
   onToggleEquiv,
   onBack,
   onDirtyChange,
+  onSaved,
 }: Props) {
   const [kind, setKind] = useState<FileDiff["kind"] | null>(null);
   const [dirtyA, setDirtyA] = useState(false);
@@ -304,9 +307,12 @@ export function FileView({
               refresh();
             }
           });
+        // ⌘S / Ctrl+S saves the side the cursor is in (scratch sides have no file).
+        const saveKey = (side: "A" | "B", path: string) =>
+          keymap.of([{ key: "Mod-s", preventDefault: true, run: () => (path && save(side), true) }]);
         merge.current = new MergeView({
-          a: { doc: fd.a, extensions: [basicSetup, th, lang, mark("A")] },
-          b: { doc: fd.b, extensions: [basicSetup, th, lang, mark("B")] },
+          a: { doc: fd.a, extensions: [saveKey("A", pathA), basicSetup, th, lang, mark("A")] },
+          b: { doc: fd.b, extensions: [saveKey("B", pathB), basicSetup, th, lang, mark("B")] },
           parent: host.current,
           highlightChanges: mergeOpts.highlightChanges,
           diffConfig: equiv.size ? { override: equivDiff(equiv) } : undefined,
@@ -355,6 +361,7 @@ export function FileView({
       await writeText(pathB, mv.b.state.doc.toString());
       setDirtyB(false);
     }
+    onSaved?.();
   }
 
   return (
