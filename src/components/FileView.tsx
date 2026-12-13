@@ -52,6 +52,29 @@ export function editFor(mode: CopyMode, text: string, from: number, to: number) 
   }
 }
 
+// The edit for copying one chunk from `src` into a destination doc of length `dstLen`.
+// Chunk ranges are line-based and may point ONE PAST the end of a doc (the virtual line
+// break after the last line), so they can't be used raw — an out-of-range change throws
+// and the click silently does nothing. Like @codemirror/merge's own revert: copy the
+// chunk's lines without their final break, and add a break back only where the
+// destination range really has one.
+export function chunkEdit(
+  mode: CopyMode,
+  src: string,
+  srcFrom: number,
+  srcTo: number,
+  dstLen: number,
+  dstFrom: number,
+  dstTo: number,
+) {
+  let text = src.slice(srcFrom, Math.max(srcFrom, srcTo - 1));
+  if (srcFrom === srcTo) return editFor(mode, "", Math.min(dstFrom, dstLen), Math.min(dstTo, dstLen));
+  if (dstFrom > dstLen) return { from: dstLen, to: dstLen, insert: mode === "delete" ? "" : "\n" + text };
+  if (dstTo <= dstLen) text += "\n";
+  else if (mode === "append" && dstFrom < dstLen) text = "\n" + text; // append after the last line
+  return editFor(mode, text, dstFrom, Math.min(dstTo, dstLen));
+}
+
 // Araxis-style modifiers. Order matters: check the two-key combo first.
 export function modeFromEvent(e: { metaKey: boolean; altKey: boolean }): CopyMode {
   if (e.altKey && e.metaKey) return "delete";
@@ -258,9 +281,9 @@ export function FileView({
     const [src, dst] = dir === "AtoB" ? [mv.a, mv.b] : [mv.b, mv.a];
     const [fromSrc, toSrc] = dir === "AtoB" ? [c.fromA, c.toA] : [c.fromB, c.toB];
     const [fromDst, toDst] = dir === "AtoB" ? [c.fromB, c.toB] : [c.fromA, c.toA];
-    const text = src.state.doc.sliceString(fromSrc, toSrc);
-    const edit = editFor(mode, text, fromDst, toDst);
-    dst.dispatch({ changes: edit });
+    dst.dispatch({
+      changes: chunkEdit(mode, src.state.doc.toString(), fromSrc, toSrc, dst.state.doc.length, fromDst, toDst),
+    });
   }
 
   useEffect(() => {

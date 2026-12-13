@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { editFor, modeFromEvent } from "./components/FileView";
+import { editFor, modeFromEvent, chunkEdit } from "./components/FileView";
 
 describe("modeFromEvent", () => {
   it("maps modifiers the way the tooltip promises", () => {
@@ -94,5 +94,32 @@ describe("copyChunk", () => {
     const c = { fromA: 5, toA: 10, fromB: 5, toB: 10 };
     expect(apply(a, b, c, "AtoB")).toBe(a);
     expect(apply(a, b, c, "BtoA")).toBe(b);
+  });
+});
+
+describe("chunkEdit at end of file", () => {
+  const apply = (doc: string, e: { from: number; to: number; insert: string }) =>
+    doc.slice(0, e.from) + e.insert + doc.slice(e.to);
+
+  it("copies a last line (no trailing newline) over the other side's empty last line", () => {
+    // The reported case: A ends "...py\n*.x", B ends "...py\n". Chunk runs past both ends.
+    const a = "py\n*.x", b = "py\n";
+    const e = chunkEdit("replace", a, 3, a.length + 1, b.length, 3, b.length + 1);
+    expect(apply(b, e)).toBe(a);
+  });
+
+  it("adds a missing last line when the other side has no trailing newline", () => {
+    const a = "x\ny", b = "x";
+    expect(apply(b, chunkEdit("replace", a, 2, 4, b.length, 2, 2))).toBe(a);
+  });
+
+  it("mid-file chunks keep their line break", () => {
+    const a = "t\nNEW\nc\n", b = "t\nOLD\nc\n";
+    expect(apply(b, chunkEdit("replace", a, 2, 6, b.length, 2, 6))).toBe(a);
+  });
+
+  it("copying the other way strips the extra line", () => {
+    const a = "py\n*.x", b = "py\n";
+    expect(apply(a, chunkEdit("replace", b, 3, b.length + 1, a.length, 3, a.length + 1))).toBe(b);
   });
 });
