@@ -87,6 +87,7 @@ pub fn run() {
             commands::open_file,
             commands::write_text,
             commands::copy_file,
+            commands::delete_path,
             commands::read_hex,
             commands::git_branches,
             commands::git_worktrees,

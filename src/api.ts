@@ -34,3 +34,6 @@ export const gitCleanup = (repo: string) => invoke<string[]>("git_cleanup", { re
 // Filesystem autocomplete: entries of `partial`'s parent dir matching what's typed so far.
 export const listPaths = (partial: string, dirsOnly: boolean) =>
   invoke<string[]>("list_paths", { partial, dirsOnly });
+
+// Moves to the system Trash (recoverable), file or whole folder.
+export const deletePath = (path: string) => invoke<void>("delete_path", { path });

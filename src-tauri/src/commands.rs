@@ -86,6 +86,13 @@ pub fn copy_file(from_path: String, to_path: String) -> Result<(), String> {
     atomic_write(Path::new(&to_path), &bytes)
 }
 
+/// Delete a file or folder from one side of the folder view. Goes to the system
+/// Trash/Recycle Bin rather than unlinking, so a wrong click is recoverable.
+#[tauri::command]
+pub fn delete_path(path: String) -> Result<(), String> {
+    trash::delete(&path).map_err(|e| e.to_string())
+}
+
 /// Paged hex dump for one side of a (binary) file.
 #[tauri::command]
 pub fn read_hex(path: String, offset: usize, len: usize) -> Result<HexPage, String> {
