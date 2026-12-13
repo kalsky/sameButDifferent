@@ -193,9 +193,16 @@ function App() {
     }
   }
 
-  function rescan(on = equivOn) {
+  // quiet: refresh statuses in place (after a copy or save) with no "Scanning…" screen.
+  const quietSeq = useRef(0);
+  function rescan(on = equivOn, quiet = false) {
     if (!session) return;
-    setPendingScan({ roots: session.roots, excludes, useGitignore, equivalents: on ? equivalents : [] });
+    const p = { roots: session.roots, excludes, useGitignore, equivalents: on ? equivalents : [] };
+    if (!quiet) return setPendingScan(p);
+    const seq = ++quietSeq.current; // drop results from an older, slower scan
+    scanSession(p.roots, p.excludes, p.useGitignore, p.equivalents).then((s) => {
+      if (seq === quietSeq.current) setSession(s);
+    });
   }
 
   // Remembered per pair: the folder pair, or the file pair for a direct file compare.
@@ -250,17 +257,20 @@ function App() {
         />
       )}
 
-      {/* FolderView stays mounted while drilling into files so its filter/expansion/scroll persist. */}
-      {!scanning && session && (
-        <div className={"viewhost" + (folderActive ? "" : " hidden")}>
+      {/* FolderView stays mounted while drilling into files and across rescans, so its
+          filter/expansion/scroll/selection and "don't ask again" persist. Keyed by roots so
+          a new comparison starts fresh. */}
+      {session && (
+        <div className={"viewhost" + (folderActive && !scanning ? "" : " hidden")}>
           <FolderView
+            key={session.roots.join("\n")}
             session={session}
             onOpenFile={openFromFolder}
             onBack={() => {
               leaveBranchCompare();
               setView("home");
             }}
-            onRescan={() => rescan()}
+            onRescan={(quiet) => rescan(equivOn, quiet)}
             equivOn={equivOn}
             onToggleEquiv={toggleEquiv}
           />

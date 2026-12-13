@@ -254,3 +254,22 @@ button:disabled { opacity: 0.45; cursor: default; }
 .pdfs { flex-direction: row; overflow: hidden; }
 .pdfs iframe { flex: 1; min-width: 0; border: 0; border-left: 1px solid #1c2128; }
 .pdfs iframe:first-child { border-left: 0; }
+
+/* ---- Folder view: selection, size/date, summary ---- */
+.arow.selected, .arow.selected:hover { background: #1f3a5f; }
+.acell .meta { margin-left: auto; padding-right: 10px; font-size: 11px; color: #6e7681; flex-shrink: 0; }
+.folderstatus { display: flex; align-items: center; gap: 12px; }
+.selactions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.modal .pathlist { display: flex; flex-direction: column; gap: 4px; max-height: 40vh; overflow-y: auto; margin-bottom: 12px; }
+.modal .pathlist code { overflow-wrap: anywhere; }
+.menubg { position: fixed; inset: 0; z-index: 20; }
+.ctxmenu {
+  position: fixed; min-width: 190px; padding: 4px; display: flex; flex-direction: column;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+}
+.ctxmenu button { text-align: left; border: none; background: none; padding: 5px 10px; border-radius: 5px; }
+.ctxmenu button:hover:not(:disabled) { background: #1f3a5f; }
+.ctxmenu button:disabled { opacity: 0.4; }
+.ctxmenu .menudanger:not(:disabled) { color: #f85149; }
+.ctxmenu hr { border: none; border-top: 1px solid var(--border); margin: 4px 0; }
