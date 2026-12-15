@@ -1,6 +1,6 @@
 [package]
 name = "same-but-different"
-version = "0.7.0"
+version = "0.7.1"
 description = "A folder & file diff/merge tool"
 authors = ["Yaniv Kalsky"]
 edition = "2021"
