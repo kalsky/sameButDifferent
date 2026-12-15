@@ -147,6 +147,9 @@ export function FolderView({ session, onOpenFile, onBack, onRescan, equivOn, onT
       </div>
 
       <div className="aligned" ref={list}>
+        {diffOnly && total === 0 && (
+          <div style={{ padding: 32, textAlign: "center", opacity: 0.7 }}>✓ No differences — the folders are identical</div>
+        )}
         {session.tree.map((e) => (
           <Node
             key={e.rel_path}
