@@ -38,7 +38,8 @@ Builds for the **platform you're running on**: macOS (`.app` + `.dmg`), Windows
 ([`.github/workflows/release.yml`](.github/workflows/release.yml)) is triggered
 manually and builds all three into a draft release.
 
-Release builds are currently **unsigned** on macOS and Windows.
+macOS release builds are signed (Developer ID) and notarized when the `APPLE_*` repo
+secrets are set; Windows builds are unsigned.
 
 ## Versioning
 

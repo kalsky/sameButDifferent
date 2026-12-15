@@ -22,3 +22,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Signing material, never commit
+*.p12
+*.p8
+*.cer
+*.certSigningRequest
